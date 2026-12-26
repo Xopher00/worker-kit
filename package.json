@@ -1,0 +1,59 @@
+{
+  "name": "worker-kit",
+  "version": "0.1.2",
+  "description": "Shared parts for Cloudflare Workers on Hono: Access login, identity card, safe forwarding, path blocking, pages, test helpers",
+  "repository": "github:Xopher00/worker-kit",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
+    "./vitest": {
+      "types": "./dist/vitest.d.ts",
+      "default": "./dist/vitest.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@hono/cloudflare-access": "0.4.2"
+  },
+  "peerDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "hono": "^4.13.28",
+    "jose": "^6.3.1",
+    "vitest": "^5.1.2"
+  },
+  "peerDependenciesMeta": {
+    "@cloudflare/vitest-plugin": {
+      "optional": true
+    },
+    "jose": {
+      "optional": true
+    },
+    "vitest": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@cloudflare/workers-types": "5.20261223.1",
+    "hono": "4.13.28",
+    "jose": "6.3.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
