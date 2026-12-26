@@ -1,6 +1,6 @@
 {
   "name": "worker-kit",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Shared parts for Cloudflare Workers on Hono: Access login, identity card, safe forwarding, path blocking, pages, test helpers",
   "repository": "github:Xopher00/worker-kit",
   "type": "module",
@@ -26,8 +26,7 @@
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "npm run typecheck && npm test && npm run build",
-    "prepare": "npm run build"
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@hono/cloudflare-access": "0.4.2"
