@@ -1,6 +1,6 @@
 {
   "name": "worker-kit",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Shared parts for Cloudflare Workers on Hono: Access login, identity card, safe forwarding, path blocking, pages, test helpers",
   "repository": "github:Xopher00/worker-kit",
   "type": "module",
@@ -32,10 +32,10 @@
     "@hono/cloudflare-access": "0.4.2"
   },
   "peerDependencies": {
-    "@cloudflare/vitest-plugin": "^1.13.2",
-    "hono": "^4.13.28 || ^5.0.0",
-    "jose": "^6.3.1",
-    "vitest": "^5.1.2"
+    "@cloudflare/vitest-plugin": ">=1.13.2",
+    "hono": ">=4.13.28",
+    "jose": ">=6.3.1",
+    "vitest": ">=5.1.2"
   },
   "peerDependenciesMeta": {
     "@cloudflare/vitest-plugin": {
