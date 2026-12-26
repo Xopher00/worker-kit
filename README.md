@@ -4,14 +4,23 @@ Shared parts for Cloudflare Workers built on [Hono](https://hono.dev) 4: login c
 
 ## Install
 
-Each release has a built package. Name the exact version:
+The branch `release` always holds the newest release, already built. Name that branch, not a version:
 
 ```json
 "dependencies": {
   "hono": "4.13.28",
-  "worker-kit": "https://github.com/Xopher00/worker-kit/releases/download/v0.1.0/worker-kit-0.1.0.tgz"
+  "worker-kit": "github:Xopher00/worker-kit#release"
 }
 ```
+
+npm writes the build it saw last into `package-lock.json`. So every build runs a second line, which takes the newest one:
+
+```sh
+npm ci --ignore-scripts
+npm update worker-kit --ignore-scripts
+```
+
+Run your own tests after that, before the deploy: they decide whether a new release goes live.
 
 ## Use
 
@@ -84,4 +93,6 @@ export default defineConfig({ plugins: [workerTests()] });
 
 ## Release
 
-Raise `version` in `package.json`, commit, and push the tag `v<version>`. The release workflow checks, builds and attaches the package.
+Raise `version` in `package.json`, commit, and push the tag `v<version>`. The release workflow checks, attaches the built package to a numbered release, and puts it on the branch `release`. A service gets it at its next deploy.
+
+A change that would break callers must not go to `release`. It gets a branch `release-2`, and a service moves there on purpose. The workflow has to learn that branch first.
