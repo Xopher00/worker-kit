@@ -1,6 +1,6 @@
 # worker-kit
 
-Shared parts for Cloudflare Workers built on [Hono](https://hono.dev) 4: login checks, identity cards, safe forwarding to one origin, blocked paths, pages, and test helpers. It holds only what Hono and its middleware do not already have.
+Shared parts for Cloudflare Workers built on [Hono](https://hono.dev) 5 (4.13.28 and later also work): login checks, identity cards, safe forwarding to one origin, blocked paths, pages, and test helpers. It holds only what Hono and its middleware do not already have.
 
 ## Install
 
@@ -8,7 +8,7 @@ The branch `release` always holds the newest release, already built. Name that b
 
 ```json
 "dependencies": {
-  "hono": "4.13.28",
+  "hono": "5.0.5",
   "worker-kit": "github:Xopher00/worker-kit#release"
 }
 ```
