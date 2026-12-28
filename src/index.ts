@@ -1,4 +1,4 @@
-export { accessLogin, type AccessSettings } from "./access.js";
+export { accessLogin, type AccessOptions, type AccessRefusal, type AccessSettings } from "./access.js";
 export { CARD_HEADER, type CardBinding, getCard, identityCard } from "./card.js";
 export { edgeGuard, forward, type ForwardOptions } from "./forward.js";
 export { log } from "./log.js";

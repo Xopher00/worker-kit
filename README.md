@@ -45,13 +45,13 @@ export default app;
 A page for one person, behind Cloudflare Access:
 
 ```js
-app.use("*", accessLogin((c) => ({ team: c.env.ACCESS_TEAM_DOMAIN, aud: c.env.ACCESS_AUD, email: c.env.OWNER_EMAIL })));
-app.get("/", (c) => page("Status", html`<p>Hello ${c.get("accessPayload").email}</p>`));
+app.use("*", accessLogin((c) => ({ aud: c.env.ACCESS_AUD, email: c.env.OWNER_EMAIL })));
+app.get("/", (c) => page("Status", html`<p>Hello ${c.get("accessPayload")?.email}</p>`));
 ```
 
 | Export | What it does |
 |---|---|
-| `accessLogin(settings)` | Checks the Access login with `@hono/cloudflare-access`. `team` is `<team>.cloudflareaccess.com`. `aud` is one audience or several. `email`, when set, admits only that person. Answers 401 without a valid login, 403 to another person, 503 when a setting is missing or the signing keys cannot be read. The claims are in `c.get("accessPayload")` |
+| `accessLogin(settings, { refuse })` | Admits only what Cloudflare Access admitted, read from [`ctx.access`](https://developers.cloudflare.com/workers/configuration/cloudflare-access/). `aud` is one audience or several. `email`, when named, admits only that person, and a missing value refuses everyone. Answers 401 without a login for this audience, 403 to another person, 503 when a setting is missing or the identity cannot be read, or what `refuse(status)` returns. The person is in `c.get("accessPayload")`, undefined for a service token. Pass the execution context to `app.fetch` |
 | `identityCard(binding)` | Gets a token from an `oidc_tokens` binding into `c.get("card")`. Answers 503 without one. `getCard(binding)` does the same outside a request and gives `null` |
 | `edgeGuard()` | Refuses plain HTTP, requests that did not come through Cloudflare, and `x-vercel-…` in the query string |
 | `forward(request, options)` | Passes the request on to one fixed origin. See below |
@@ -89,7 +89,14 @@ import { workerTests } from "worker-kit/vitest";
 export default defineConfig({ plugins: [workerTests()] });
 ```
 
-`worker-kit/testing` has `fakeCard()` and `accessTeam(name)`, which signs Access logins. Install `vitest`, `@cloudflare/vitest-plugin` and `jose` for these.
+`worker-kit/testing` has `fakeCard()` and `accessContext(aud, email)`, which stands in for an Access login:
+
+```js
+await app.request("https://x.example/", {}, env, accessContext("aud", "owner@example.com"));
+await worker.fetch(request, env, accessContext("aud", "owner@example.com", createExecutionContext()));
+```
+
+A test that goes through `exports.default.fetch` cannot be given a login. Install `vitest` and `@cloudflare/vitest-plugin` for these.
 
 ## Release
 
