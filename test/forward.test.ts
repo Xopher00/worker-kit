@@ -1,17 +1,19 @@
 import { Hono } from "hono";
-import { expect, it } from "vitest";
-import { CARD_HEADER, edgeGuard, forward, type ForwardOptions, identityCard } from "../src/index.js";
+import { afterEach, expect, it, vi } from "vitest";
+import { CARD_HEADER, forward, type ForwardOptions, identityCard } from "../src/index.js";
 import { fakeCard } from "../src/testing.js";
 
 const ORIGIN = "https://origin.example";
 
+afterEach(() => vi.restoreAllMocks());
+
 async function pass(request: Request, options: Partial<ForwardOptions> = {}, upstream = () => new Response("ok")) {
   const calls: { url: URL; headers: Headers; body: string | null }[] = [];
-  const fetcher = (async (input: URL, init: RequestInit) => {
-    calls.push({ url: input, headers: init.headers as Headers, body: init.body ? await new Response(init.body).text() : null });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    calls.push({ url: input as URL, headers: init?.headers as Headers, body: init?.body ? await new Response(init.body).text() : null });
     return upstream();
-  }) as unknown as typeof fetch;
-  const response = await forward(request, { origin: ORIGIN, fetcher, ...options });
+  });
+  const response = await forward(request, { origin: ORIGIN, ...options });
   return { response, calls };
 }
 
@@ -88,19 +90,21 @@ it("answers 502 for an origin out of reach and 503 for one not configured", asyn
     throw new Error("down");
   });
   expect(down.response.status).toBe(502);
+  const told = await pass(get("/"), { unreachable: () => new Response(null, { status: 503 }) }, () => {
+    throw new Error("down");
+  });
+  expect(told.response.status).toBe(503);
   for (const origin of [undefined, "", "http://origin.example", "https://origin.example/path"]) {
     const { response, calls } = await pass(get("/"), { origin });
     expect([response.status, calls.length]).toEqual([503, 0]);
   }
 });
 
-it("guards the edge", async () => {
-  const app = new Hono().use("*", edgeGuard()).get("*", (c) => c.text("in"));
-  const ask = async (url: string, headers: Record<string, string> = { "cf-connecting-ip": "9.9.9.9" }) => (await app.request(url, { headers })).status;
-  expect(await ask("https://x.example/")).toBe(200);
-  expect(await ask("http://x.example/")).toBe(403);
-  expect(await ask("https://x.example/", {})).toBe(400);
-  expect(await ask("https://x.example/?a=1&X-Vercel-Protection-Bypass=x")).toBe(400);
+it("refuses Vercel's bypass controls in the query, and sends nothing", async () => {
+  for (const query of ["x-vercel-protection-bypass=x", "a=1&X-Vercel-Set-Bypass-Cookie=true", "x%2Dvercel-protection-bypass=x"]) {
+    const { response, calls } = await pass(get(`/?${query}`));
+    expect([response.status, calls.length], query).toEqual([400, 0]);
+  }
 });
 
 it("goes no further without an identity card", async () => {

@@ -1,76 +1,49 @@
+import { createExecutionContext } from "cloudflare:test";
 import { Hono } from "hono";
-import { afterEach, expect, it, vi } from "vitest";
-import { type AccessSettings, accessLogin } from "../src/index.js";
-import { accessTeam, type AccessTeam } from "../src/testing.js";
+import { expect, it } from "vitest";
+import { type AccessOptions, type AccessSettings, accessLogin } from "../src/index.js";
+import { accessContext } from "../src/testing.js";
 
 const AUD = "aud-1";
 const OWNER = "owner@example.com";
-let names = 0;
 
-async function team(): Promise<{ team: AccessTeam; certRequests: () => number }> {
-  const made = await accessTeam(`team${++names}`);
-  const fetched = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => made.certs(String(input)) ?? new Response(null, { status: 404 }));
-  return { team: made, certRequests: () => fetched.mock.calls.length };
-}
-
-afterEach(() => vi.restoreAllMocks());
-
-function ask(settings: AccessSettings, login?: string) {
+async function ask(settings: AccessSettings, context?: ExecutionContext, options?: AccessOptions) {
   const app = new Hono();
-  app.use("*", accessLogin(() => settings));
-  app.get("/", (c) => c.text(c.get("accessPayload").email ?? "no email"));
-  return app.request("https://x.example/", { headers: login ? { "cf-access-jwt-assertion": login } : {} });
+  app.use("*", accessLogin(() => settings, options));
+  app.get("/", (c) => c.text(c.get("access").aud));
+  const answer = await app.request("https://x.example/", { headers: { "cf-access-jwt-assertion": "forged" } }, {}, context);
+  return [answer.status, await answer.text()];
 }
 
-it("admits a valid login and gives its claims", async () => {
-  const { team: t } = await team();
-  const answer = await ask({ team: t.domain, aud: AUD }, await t.login({ aud: AUD, email: OWNER }));
-  expect([answer.status, await answer.text()]).toEqual([200, OWNER]);
+it("admits what Access admitted, for any of the audiences", async () => {
+  expect(await ask({ aud: AUD }, accessContext(AUD, OWNER))).toEqual([200, AUD]);
+  expect(await ask({ aud: ["other", AUD] }, accessContext(AUD))).toEqual([200, AUD]);
+  expect((await ask({ aud: AUD }, accessContext(AUD, OWNER, createExecutionContext())))[0]).toBe(200);
 });
 
-it("fetches the signing keys once for several requests", async () => {
-  const { team: t, certRequests } = await team();
-  const login = await t.login({ aud: AUD });
-  for (let i = 0; i < 3; i++) expect((await ask({ team: t.domain, aud: AUD }, login)).status).toBe(200);
-  expect(certRequests()).toBe(1);
-});
-
-it("refuses no login, an expired one, and one for another application, from another issuer or signed by another key", async () => {
-  const { team: t } = await team();
-  const other = await accessTeam(t.domain.split(".")[0]);
-  const settings = { team: t.domain, aud: AUD };
-  const logins = [
-    undefined,
-    "not-a-login",
-    await t.login({ aud: AUD, expiresIn: -120 }),
-    await t.login({ aud: "aud-2" }),
-    await t.login({ aud: AUD, issuer: "https://evil.cloudflareaccess.com" }),
-    await other.login({ aud: AUD }),
-  ];
-  for (const login of logins) expect((await ask(settings, login)).status).toBe(401);
+it("refuses a request Access did not admit for this application, whatever its headers say", async () => {
+  for (const context of [undefined, createExecutionContext(), accessContext("aud-2", OWNER)]) {
+    expect((await ask({ aud: AUD }, context))[0]).toBe(401);
+  }
 });
 
 it("admits only the person named", async () => {
-  const { team: t } = await team();
-  const settings = { team: t.domain, aud: AUD, email: OWNER };
-  expect((await ask(settings, await t.login({ aud: AUD, email: "Owner@Example.com" }))).status).toBe(200);
-  expect((await ask(settings, await t.login({ aud: AUD, email: "guest@example.com" }))).status).toBe(403);
-  expect((await ask(settings, await t.login({ aud: AUD }))).status).toBe(403);
+  const settings = { aud: AUD, email: OWNER };
+  expect((await ask(settings, accessContext(AUD, "Owner@Example.com")))[0]).toBe(200);
+  expect((await ask(settings, accessContext(AUD, "guest@example.com")))[0]).toBe(403);
+  expect((await ask(settings, accessContext(AUD)))[0]).toBe(403);
 });
 
 it("refuses everyone when a setting is missing", async () => {
-  const { team: t } = await team();
-  const login = await t.login({ aud: AUD, email: OWNER });
-  for (const settings of [
-    { team: undefined, aud: AUD },
-    { team: t.domain, aud: undefined },
-    { team: t.domain, aud: [] },
-    { team: t.domain, aud: AUD, email: "" },
-  ]) expect((await ask(settings, login)).status).toBe(503);
+  for (const settings of [{ aud: undefined }, { aud: [] }, { aud: AUD, email: "" }, { aud: AUD, email: undefined }]) {
+    expect((await ask(settings, accessContext(AUD, OWNER)))[0]).toBe(503);
+  }
 });
 
-it("refuses when the signing keys cannot be read", async () => {
-  const t = await accessTeam(`team${++names}`);
-  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
-  expect((await ask({ team: t.domain, aud: AUD }, await t.login({ aud: AUD }))).status).toBe(503);
+it("needs the identity only when a person is named, and then refuses without it, in the way it is told to", async () => {
+  const broken = Object.assign(createExecutionContext(), {});
+  Object.defineProperty(broken, "access", { value: { aud: AUD, getIdentity: () => Promise.reject(new Error("offline")) } });
+  const refuse = (status: number) => new Response(`no ${status}`, { status: 404 });
+  expect(await ask({ aud: AUD }, broken, { refuse })).toEqual([200, AUD]);
+  expect(await ask({ aud: AUD, email: OWNER }, broken, { refuse })).toEqual([404, "no 503"]);
 });
