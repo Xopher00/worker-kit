@@ -1,4 +1,3 @@
-import type { MiddlewareHandler } from "hono";
 import { CARD_HEADER } from "./card.js";
 
 /** Headers a client could use to pose as a proxy, to claim an address, or to pass for someone Access let in. */
@@ -9,17 +8,6 @@ const VERCEL_COOKIE = /^_vercel_/;
 
 const plain = (status: number, text: string) => new Response(text, { status });
 
-export function edgeGuard(): MiddlewareHandler {
-  return async (c, next) => {
-    const url = new URL(c.req.url);
-    if (url.protocol !== "https:") return plain(403, "HTTPS required");
-    if (!c.req.raw.headers.get("cf-connecting-ip")) return plain(400, "Bad Request");
-    // Vercel reads its bypass controls from the query string too.
-    if ([...url.searchParams.keys()].some((name) => name.toLowerCase().startsWith("x-vercel-"))) return plain(400, "Bad Request");
-    await next();
-  };
-}
-
 export interface ForwardOptions {
   origin: string | undefined;
   card?: string;
@@ -28,7 +16,8 @@ export interface ForwardOptions {
   dropHeaders?: RegExp;
   headers?: Record<string, string>;
   cookies?: "pass" | "none";
-  fetcher?: typeof fetch;
+  /** Answers in place of the plain 502 when the origin does not answer. */
+  unreachable?: () => Response;
 }
 
 function originOf(address: string | undefined): URL | null {
@@ -85,13 +74,12 @@ export async function forward(request: Request, options: ForwardOptions): Promis
 
   const init: RequestInit = { method: request.method, headers: requestHeaders(request, options), redirect: "manual" };
   if (request.method !== "GET" && request.method !== "HEAD") init.body = request.body;
-  const fetcher: typeof fetch = options.fetcher ?? ((input, given) => fetch(input, given));
   let upstream: Response;
   try {
-    upstream = await fetcher(target, init);
+    upstream = await fetch(target, init);
   } catch (error) {
     console.error("the origin was not reached", error);
-    return plain(502, "Bad Gateway");
+    return options.unreachable?.() ?? plain(502, "Bad Gateway");
   }
   // A copy of a 101 loses its WebSocket.
   return upstream.status === 101 ? upstream : clientResponse(upstream, target, client, options.cookies);

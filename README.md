@@ -1,6 +1,6 @@
 # worker-kit
 
-Shared parts for Cloudflare Workers built on [Hono](https://hono.dev) 5 (4.13.28 and later also work): login checks, identity cards, safe forwarding to one origin, blocked paths, pages, and test helpers. It holds only what Hono and its middleware do not already have.
+Shared parts for Cloudflare Workers built on [Hono](https://hono.dev) 5 (4.13.28 and later also work): Access logins, identity cards, safe forwarding to one origin, blocked paths, pages, and test helpers. It holds only what Hono and its middleware do not already have.
 
 ## Install
 
@@ -28,10 +28,10 @@ A Worker in front of a service that Vercel protects:
 
 ```js
 import { Hono } from "hono";
-import { blockPaths, edgeGuard, forward, identityCard } from "worker-kit";
+import { blockPaths, forward, identityCard } from "worker-kit";
 
 const app = new Hono();
-app.use("*", edgeGuard(), blockPaths(["/admin"]), identityCard((c) => c.env.ORIGIN_TOKEN));
+app.use("*", blockPaths(["/admin"]), identityCard((c) => c.env.ORIGIN_TOKEN));
 app.all("*", (c) =>
   forward(c.req.raw, {
     origin: c.env.ORIGIN_URL,
@@ -53,12 +53,10 @@ app.get("/", (c) => page("Status", html`<p>Hello ${c.get("accessPayload")?.email
 |---|---|
 | `accessLogin(settings, { refuse })` | Admits only what Cloudflare Access admitted, read from [`ctx.access`](https://developers.cloudflare.com/workers/configuration/cloudflare-access/). `aud` is one audience or several. `email`, when named, admits only that person, and a missing value refuses everyone. Answers 401 without a login for this audience, 403 to another person, 503 when a setting is missing or the identity cannot be read, or what `refuse(status)` returns. The person is in `c.get("accessPayload")`, undefined for a service token. Pass the execution context to `app.fetch` |
 | `identityCard(binding)` | Gets a token from an `oidc_tokens` binding into `c.get("card")`. Answers 503 without one. `getCard(binding)` does the same outside a request and gives `null` |
-| `edgeGuard()` | Refuses plain HTTP, requests that did not come through Cloudflare, and `x-vercel-…` in the query string |
 | `forward(request, options)` | Passes the request on to one fixed origin. See below |
-| `blockPaths(list)` | Answers 404 for the listed paths, in lower case, and all below them, however they are spelled. `isBlockedPath` is the bare check |
-| `sharedSecret({ header, value, refuse })` | Compares a header with a secret in constant time. Answers 401, or what `refuse` returns. `sameSecret` is the bare check |
+| `blockPaths(list)` | Answers 404 for the listed paths, in lower case, and all below them, however they are spelled |
+| `sameSecret(given, expected)` | Compares two secrets in constant time |
 | `page(title, body, options)`, `button(action, label, fields)` | An HTML page that is not cached, and a button that posts. Values are escaped |
-| `log(event, fields)` | One JSON line for Workers Logs |
 
 ### `forward`
 
@@ -73,9 +71,9 @@ The origin never comes from the request. Headers a client could use to claim an 
 | `dropHeaders` | A pattern of further request headers that do not pass |
 | `headers` | Headers to set, in place of the client's |
 | `cookies` | `"none"` keeps the origin's cookies from the client |
-| `fetcher` | Used in place of `fetch`, for tests |
+| `unreachable` | What to answer when the origin does not answer, in place of the 502 |
 
-Use Hono's own `csrf` and `bodyLimit` for forms and body sizes.
+Use Hono's own `csrf` and `bodyLimit` for forms and body sizes. Refuse plain HTTP in the zone's settings (`always_use_https`), not in the Worker.
 
 ## Tests of a Worker
 
