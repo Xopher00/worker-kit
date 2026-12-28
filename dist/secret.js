@@ -6,11 +6,3 @@ export async function sameSecret(given, expected) {
     const [a, b] = await Promise.all([digest(given), digest(expected)]);
     return crypto.subtle.timingSafeEqual(a, b);
 }
-export function sharedSecret({ header, value, refuse }) {
-    return async (c, next) => {
-        if (!(await sameSecret(c.req.raw.headers.get(header), value(c)))) {
-            return refuse?.() ?? new Response("Unauthorized", { status: 401 });
-        }
-        await next();
-    };
-}

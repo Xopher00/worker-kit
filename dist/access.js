@@ -1,44 +1,39 @@
-import { cloudflareAccess } from "@hono/cloudflare-access";
-const SUFFIX = ".cloudflareaccess.com";
-// Kept between requests, because each one holds the team's signing keys in memory.
-const checks = new Map();
-function checkFor(team, aud) {
-    const id = JSON.stringify([team, aud]);
-    let check = checks.get(id);
-    if (!check) {
-        check = cloudflareAccess(team, aud);
-        checks.set(id, check);
+const TEXT = { 401: "Unauthorized", 403: "Forbidden", 503: "Service Unavailable" };
+const plain = (status) => new Response(TEXT[status], { status });
+/** What Access says about this request. Cloudflare sets it, so no header can forge it. */
+function accessOf(c) {
+    try {
+        return c.executionCtx.access;
     }
-    return check;
+    catch {
+        // Hono throws when a request came without an execution context.
+        return undefined;
+    }
 }
-const refuse = (status, text) => new Response(text, { status });
-export function accessLogin(settings) {
+export function accessLogin(settings, { refuse = plain } = {}) {
     return async (c, next) => {
-        const { team, aud, email } = settings(c);
-        const audiences = (Array.isArray(aud) ? aud : [aud]).filter((one) => Boolean(one));
-        // Must fail closed: without an audience the library would accept a login for any application of the team.
-        if (!team?.endsWith(SUFFIX) || !audiences.length || email === "") {
+        const wanted = settings(c);
+        const audiences = [wanted.aud].flat().filter(Boolean);
+        const onePerson = "email" in wanted;
+        if (!audiences.length || (onePerson && !wanted.email)) {
             console.error("access login is not configured");
-            return refuse(503, "Service Unavailable");
+            return refuse(503);
         }
-        let admitted = false;
-        let wrongPerson = false;
-        try {
-            const answer = await checkFor(team.slice(0, -SUFFIX.length), audiences)(c, async () => {
-                const who = c.get("accessPayload").email;
-                wrongPerson = email !== undefined && who?.toLowerCase() !== email.toLowerCase();
-                if (wrongPerson)
-                    return;
-                admitted = true;
-                await next();
-            });
-            return wrongPerson ? refuse(403, "Forbidden") : answer;
+        const access = accessOf(c);
+        if (!access || !audiences.includes(access.aud))
+            return refuse(401);
+        if (onePerson) {
+            try {
+                const who = await access.getIdentity();
+                if (who?.email?.toLowerCase() !== wanted.email?.toLowerCase())
+                    return refuse(403);
+            }
+            catch (error) {
+                console.error("access identity could not be read", error);
+                return refuse(503);
+            }
         }
-        catch (error) {
-            if (admitted)
-                throw error;
-            console.error("access login could not be checked", error);
-            return refuse(503, "Service Unavailable");
-        }
+        c.set("access", access);
+        await next();
     };
 }

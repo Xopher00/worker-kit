@@ -4,19 +4,6 @@ const CLAIMS = /^(host|forwarded|x-forwarded-.*|x-real-ip|x-real-port|true-clien
 const CLOUDFLARE_COOKIE = /^(CF_|__cf)/;
 const VERCEL_COOKIE = /^_vercel_/;
 const plain = (status, text) => new Response(text, { status });
-export function edgeGuard() {
-    return async (c, next) => {
-        const url = new URL(c.req.url);
-        if (url.protocol !== "https:")
-            return plain(403, "HTTPS required");
-        if (!c.req.raw.headers.get("cf-connecting-ip"))
-            return plain(400, "Bad Request");
-        // Vercel reads its bypass controls from the query string too.
-        if ([...url.searchParams.keys()].some((name) => name.toLowerCase().startsWith("x-vercel-")))
-            return plain(400, "Bad Request");
-        await next();
-    };
-}
 function originOf(address) {
     if (!address || !URL.canParse(address))
         return null;
@@ -73,20 +60,22 @@ export async function forward(request, options) {
         return plain(503, "Service Unavailable");
     }
     const client = new URL(request.url);
+    // Vercel reads its bypass controls from the query string too.
+    if ([...client.searchParams.keys()].some((name) => name.toLowerCase().startsWith("x-vercel-")))
+        return plain(400, "Bad Request");
     // Assigned, never resolved: "//other.host/x" resolved against the origin would replace the host.
     target.pathname = options.path ?? client.pathname;
     target.search = client.search;
     const init = { method: request.method, headers: requestHeaders(request, options), redirect: "manual" };
     if (request.method !== "GET" && request.method !== "HEAD")
         init.body = request.body;
-    const fetcher = options.fetcher ?? ((input, given) => fetch(input, given));
     let upstream;
     try {
-        upstream = await fetcher(target, init);
+        upstream = await fetch(target, init);
     }
     catch (error) {
         console.error("the origin was not reached", error);
-        return plain(502, "Bad Gateway");
+        return options.unreachable?.() ?? plain(502, "Bad Gateway");
     }
     // A copy of a 101 loses its WebSocket.
     return upstream.status === 101 ? upstream : clientResponse(upstream, target, client, options.cookies);
