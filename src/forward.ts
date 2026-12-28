@@ -68,6 +68,8 @@ export async function forward(request: Request, options: ForwardOptions): Promis
     return plain(503, "Service Unavailable");
   }
   const client = new URL(request.url);
+  // Vercel reads its bypass controls from the query string too.
+  if ([...client.searchParams.keys()].some((name) => name.toLowerCase().startsWith("x-vercel-"))) return plain(400, "Bad Request");
   // Assigned, never resolved: "//other.host/x" resolved against the origin would replace the host.
   target.pathname = options.path ?? client.pathname;
   target.search = client.search;

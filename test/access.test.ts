@@ -10,14 +10,14 @@ const OWNER = "owner@example.com";
 async function ask(settings: AccessSettings, context?: ExecutionContext, options?: AccessOptions) {
   const app = new Hono();
   app.use("*", accessLogin(() => settings, options));
-  app.get("/", (c) => c.text(c.get("accessPayload")?.email ?? "no email"));
+  app.get("/", (c) => c.text(c.get("access").aud));
   const answer = await app.request("https://x.example/", { headers: { "cf-access-jwt-assertion": "forged" } }, {}, context);
   return [answer.status, await answer.text()];
 }
 
 it("admits what Access admitted, for any of the audiences", async () => {
-  expect(await ask({ aud: AUD }, accessContext(AUD, OWNER))).toEqual([200, OWNER]);
-  expect(await ask({ aud: ["other", AUD] }, accessContext(AUD))).toEqual([200, "no email"]);
+  expect(await ask({ aud: AUD }, accessContext(AUD, OWNER))).toEqual([200, AUD]);
+  expect(await ask({ aud: ["other", AUD] }, accessContext(AUD))).toEqual([200, AUD]);
   expect((await ask({ aud: AUD }, accessContext(AUD, OWNER, createExecutionContext())))[0]).toBe(200);
 });
 
@@ -40,9 +40,10 @@ it("refuses everyone when a setting is missing", async () => {
   }
 });
 
-it("refuses when the identity cannot be read, in the way it is told to", async () => {
+it("needs the identity only when a person is named, and then refuses without it, in the way it is told to", async () => {
   const broken = Object.assign(createExecutionContext(), {});
   Object.defineProperty(broken, "access", { value: { aud: AUD, getIdentity: () => Promise.reject(new Error("offline")) } });
   const refuse = (status: number) => new Response(`no ${status}`, { status: 404 });
-  expect(await ask({ aud: AUD }, broken, { refuse })).toEqual([404, "no 503"]);
+  expect(await ask({ aud: AUD }, broken, { refuse })).toEqual([200, AUD]);
+  expect(await ask({ aud: AUD, email: OWNER }, broken, { refuse })).toEqual([404, "no 503"]);
 });

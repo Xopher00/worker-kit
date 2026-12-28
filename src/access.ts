@@ -18,8 +18,8 @@ const plain = (status: AccessRefusal) => new Response(TEXT[status], { status });
 
 declare module "hono" {
   interface ContextVariableMap {
-    /** Undefined for a service token, which is no person. */
-    accessPayload: CloudflareAccessIdentity | undefined;
+    /** `getIdentity()` gives undefined for a service token, which is no person. */
+    access: CloudflareAccessContext;
   }
 }
 
@@ -44,15 +44,16 @@ export function accessLogin(settings: (c: Context) => AccessSettings, { refuse =
     }
     const access = accessOf(c);
     if (!access || !audiences.includes(access.aud)) return refuse(401);
-    let identity: CloudflareAccessIdentity | undefined;
-    try {
-      identity = await access.getIdentity();
-    } catch (error) {
-      console.error("access identity could not be read", error);
-      return refuse(503);
+    if (onePerson) {
+      try {
+        const who = await access.getIdentity();
+        if (who?.email?.toLowerCase() !== wanted.email?.toLowerCase()) return refuse(403);
+      } catch (error) {
+        console.error("access identity could not be read", error);
+        return refuse(503);
+      }
     }
-    if (onePerson && identity?.email?.toLowerCase() !== wanted.email?.toLowerCase()) return refuse(403);
-    c.set("accessPayload", identity);
+    c.set("access", access);
     await next();
   };
 }

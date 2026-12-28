@@ -100,6 +100,13 @@ it("answers 502 for an origin out of reach and 503 for one not configured", asyn
   }
 });
 
+it("refuses Vercel's bypass controls in the query, and sends nothing", async () => {
+  for (const query of ["x-vercel-protection-bypass=x", "a=1&X-Vercel-Set-Bypass-Cookie=true", "x%2Dvercel-protection-bypass=x"]) {
+    const { response, calls } = await pass(get(`/?${query}`));
+    expect([response.status, calls.length], query).toEqual([400, 0]);
+  }
+});
+
 it("goes no further without an identity card", async () => {
   const failing = { getToken: async () => Promise.reject(new Error("no card")) };
   for (const [binding, status] of [[fakeCard("c"), 200], [fakeCard(""), 503], [failing, 503], [undefined, 503]] as const) {

@@ -46,12 +46,12 @@ A page for one person, behind Cloudflare Access:
 
 ```js
 app.use("*", accessLogin((c) => ({ aud: c.env.ACCESS_AUD, email: c.env.OWNER_EMAIL })));
-app.get("/", (c) => page("Status", html`<p>Hello ${c.get("accessPayload")?.email}</p>`));
+app.get("/", async (c) => page("Status", html`<p>Hello ${(await c.get("access").getIdentity())?.email}</p>`));
 ```
 
 | Export | What it does |
 |---|---|
-| `accessLogin(settings, { refuse })` | Admits only what Cloudflare Access admitted, read from [`ctx.access`](https://developers.cloudflare.com/workers/configuration/cloudflare-access/). `aud` is one audience or several. `email`, when named, admits only that person, and a missing value refuses everyone. Answers 401 without a login for this audience, 403 to another person, 503 when a setting is missing or the identity cannot be read, or what `refuse(status)` returns. The person is in `c.get("accessPayload")`, undefined for a service token. Pass the execution context to `app.fetch` |
+| `accessLogin(settings, { refuse })` | Admits only what Cloudflare Access admitted, read from [`ctx.access`](https://developers.cloudflare.com/workers/configuration/cloudflare-access/). `aud` is one audience or several. `email`, when named, admits only that person, and a missing value refuses everyone. Answers 401 without a login for this audience, 403 to another person, 503 when a setting is missing or a named person's identity cannot be read, or what `refuse(status)` returns. Cloudflare's own object is in `c.get("access")`; its `getIdentity()` gives the person, undefined for a service token. Pass the execution context to `app.fetch` |
 | `identityCard(binding)` | Gets a token from an `oidc_tokens` binding into `c.get("card")`. Answers 503 without one. `getCard(binding)` does the same outside a request and gives `null` |
 | `forward(request, options)` | Passes the request on to one fixed origin. See below |
 | `blockPaths(list)` | Answers 404 for the listed paths, in lower case, and all below them, however they are spelled |
@@ -60,7 +60,7 @@ app.get("/", (c) => page("Status", html`<p>Hello ${c.get("accessPayload")?.email
 
 ### `forward`
 
-The origin never comes from the request. Headers a client could use to claim an address, a proxy or a login are dropped, and so are Cloudflare's cookies. In the answer, headers that name the backend are dropped, and a redirect to the origin points to the public address. A WebSocket passes through. An origin out of reach is a 502.
+The origin never comes from the request. Headers a client could use to claim an address, a proxy or a login are dropped, and so are Cloudflare's cookies. In the answer, headers that name the backend are dropped, and a redirect to the origin points to the public address. A WebSocket passes through. A request with `x-vercel-…` in the query string is a 400, because Vercel reads its bypass controls there too. An origin out of reach is a 502.
 
 | Option | Meaning |
 |---|---|
