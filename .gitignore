@@ -2,3 +2,7 @@ node_modules/
 dist/
 *.tgz
 .wrangler/
+.aislop/
+/STATE.md
+/LOG.md
+/LAST-SESSION.md
