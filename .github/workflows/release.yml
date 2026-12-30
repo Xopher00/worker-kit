@@ -2,6 +2,8 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # The button, on `main`: releases the version in package.json and makes the tag itself.
+  workflow_dispatch:
 permissions:
   contents: write
 # One release at a time, so an older one never lands on `release` after a newer one.
@@ -16,12 +18,21 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-      - name: the tag names the package's version
-        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - name: the version is new, and the tag names it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(node -p 'require("./package.json").version')"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then test "$GITHUB_REF_NAME" = "$version"; else test "$GITHUB_REF" = refs/heads/main; fi
+          if gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name' | grep -qxF "$version"; then
+            echo "::error::$version is released already: raise the version in package.json"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: npm pack
-      - run: gh release create "$GITHUB_REF_NAME" ./*.tgz --title "$GITHUB_REF_NAME" --generate-notes
+      - run: gh release create "$VERSION" ./*.tgz --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -38,5 +49,5 @@ jobs:
           git add -A
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -qm "$GITHUB_REF_NAME"
+          git commit -qm "$VERSION"
           git push origin release
