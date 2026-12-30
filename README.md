@@ -98,6 +98,6 @@ A test that goes through `exports.default.fetch` cannot be given a login. Instal
 
 ## Release
 
-Raise `version` in `package.json`, commit, and push the tag `v<version>`. The release workflow checks, attaches the built package to a numbered release, and puts it on the branch `release`. A service gets it at its next deploy.
+Raise `version` in `package.json`, merge it, and start the workflow `release` on `main`: with its button, or with `gh workflow run release.yml -R Xopher00/worker-kit`. It checks, makes the tag `v<version>`, attaches the built package to a numbered release, and puts it on the branch `release`. A service gets it at its next deploy.
 
 A change that would break callers must not go to `release`. It gets a branch `release-2`, and a service moves there on purpose. The workflow has to learn that branch first.
