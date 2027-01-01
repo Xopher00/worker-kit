@@ -44,8 +44,8 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.13.2",
-    "@cloudflare/workers-types": "5.20261223.1",
-    "hono": "5.0.5",
+    "@cloudflare/workers-types": "5.20261227.1",
+    "hono": "5.0.6",
     "typescript": "7.1.2",
     "vitest": "5.1.2"
   },
