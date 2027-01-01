@@ -4,3 +4,4 @@ export { forward, type ForwardOptions } from "./forward.js";
 export { button, type Markup, page, type PageOptions } from "./page.js";
 export { blockPaths } from "./paths.js";
 export { sameSecret } from "./secret.js";
+export { checkVercelCard, type VercelCardOptions, type VercelCardRefusal, type VercelCardResult } from "./vercelCard.js";
