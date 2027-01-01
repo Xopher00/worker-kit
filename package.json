@@ -1,6 +1,6 @@
 {
   "name": "worker-kit",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Shared parts for Cloudflare Workers on Hono: Access login, identity card, safe forwarding, path blocking, pages, test helpers",
   "repository": "github:Xopher00/worker-kit",
   "license": "MIT",
@@ -48,5 +48,8 @@
     "hono": "5.0.5",
     "typescript": "7.1.2",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "jose": "^6.3.1"
   }
 }

@@ -53,6 +53,7 @@ app.get("/", async (c) => page("Status", html`<p>Hello ${(await c.get("access").
 |---|---|
 | `accessLogin(settings, { refuse })` | Admits only what Cloudflare Access admitted, read from [`ctx.access`](https://developers.cloudflare.com/workers/configuration/cloudflare-access/). `aud` is one audience or several. `email`, when named, admits only that person, and a missing value refuses everyone. Answers 401 without a login for this audience, 403 to another person, 503 when a setting is missing or a named person's identity cannot be read, or what `refuse(status)` returns. Cloudflare's own object is in `c.get("access")`; its `getIdentity()` gives the person, undefined for a service token. Pass the execution context to `app.fetch` |
 | `identityCard(binding)` | Gets a token from an `oidc_tokens` binding into `c.get("card")`. Answers 503 without one. `getCard(binding)` does the same outside a request and gives `null` |
+| `checkVercelCard(card, { team })` | Checks the OIDC token that Vercel gives a function of that team, against the team's published keys. Gives `{ subject }`, which names the project and environment, or `{ reason }`. Compare the subject with the ones you trust: a genuine card alone admits every project of the team |
 | `forward(request, options)` | Passes the request on to one fixed origin. See below |
 | `blockPaths(list)` | Answers 404 for the listed paths, in lower case, and all below them, however they are spelled |
 | `sameSecret(given, expected)` | Compares two secrets in constant time |
